@@ -56,7 +56,7 @@ class AlbumsTab extends ConsumerWidget {
           ),
           title: album,
           subtitle:
-              '${albumTracks.first.artist} · ${albumTracks.length} música${albumTracks.length == 1 ? '' : 's'}',
+              '${albumTracks.first.artist.split(';').first.trim()} · ${albumTracks.length} música${albumTracks.length == 1 ? '' : 's'}',
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(
