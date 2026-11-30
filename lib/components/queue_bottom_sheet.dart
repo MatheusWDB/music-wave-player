@@ -132,9 +132,17 @@ class _QueueBottomSheetState extends ConsumerState<QueueBottomSheet> {
       playbackNotifierProvider.select((s) => s.valueOrNull?.lastPlayedMusicId),
     );
     final indexedTracks =
-        ref.watch(indexingNotifierProvider).valueOrNull?.indexedTracks ??
+        ref.watch(
+          indexingNotifierProvider.select((s) => s.valueOrNull?.indexedTracks),
+        ) ??
         const <MusicTrack>[];
-    final timer = ref.watch(timerNotifierProvider);
+    // Só o "ativo/inativo": o tempo restante muda a cada segundo e é lido
+    // apenas pelo [_QueueTimerBanner], pra não reconstruir a lista toda.
+    final timerActive = ref.watch(
+      timerNotifierProvider.select((s) => s.isActive),
+    );
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
 
     final fullQueue = queueState.playbackQueue;
     final currentIndex = queueState.currentQueueIndex;
@@ -163,6 +171,30 @@ class _QueueBottomSheetState extends ConsumerState<QueueBottomSheet> {
     return DraggableSheetScaffold(
       title: 'Fila de reprodução',
       actions: [
+        // Na horizontal não sobra altura pra linha de botões embaixo.
+        if (landscape) ...[
+          IconButton(
+            tooltip: 'Ordem aleatória',
+            onPressed: () =>
+                ref.read(playbackNotifierProvider.notifier).toggleShuffle(),
+            icon: Icon(
+              Icons.shuffle,
+              color: isShuffleActive
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Temporizador',
+            onPressed: () => TimerBottomSheet.show(context),
+            icon: Icon(
+              Icons.timer_outlined,
+              color: timerActive
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
         if (upcomingTracks.isNotEmpty)
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, color: colorScheme.onSurfaceVariant),
@@ -201,136 +233,154 @@ class _QueueBottomSheetState extends ConsumerState<QueueBottomSheet> {
       bodyBuilder: (context, scrollController) {
         final bottomInset = MediaQuery.of(context).padding.bottom;
 
-        return Column(
-          children: [
-            if (timer.isActive)
-              TimerActiveBanner(
-                remainingLabel: timer.remainingLabel,
-                onTap: () => TimerBottomSheet.show(context),
-              ),
+        return SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              if (timerActive) const _QueueTimerBanner(),
 
-            if (currentTrack != null)
-              CurrentQueueTile(
-                track: currentTrack,
-                isPlaying: isPlaying,
-                onPlayPause: () => ref
-                    .read(playbackNotifierProvider.notifier)
-                    .togglePlayPause(
-                      indexedTracks: indexedTracks,
-                      currentTrackPath: currentTrack.path,
-                    ),
-              ),
-
-            if (upcomingTracks.isNotEmpty) const Divider(height: 1),
-
-            Expanded(
-              child: QueueUpcomingList(
-                upcomingTracks: upcomingTracks,
-                hasCurrentTrack: currentTrack != null,
-                scrollController: scrollController,
-                bottomPadding: 8,
-                onReorder: (oldIndex, newIndex) {
-                  ref
-                      .read(queueNotifierProvider.notifier)
-                      .reorder(
-                        realIndexOf(oldIndex),
-                        realIndexOf(newIndex),
-                        lastPlayedMusicId,
-                      );
-                },
-                onDismiss: (index) => ref
-                    .read(playbackNotifierProvider.notifier)
-                    .removeFromQueue(
-                      realIndexOf(index),
-                      indexedTracks: indexedTracks,
-                    ),
-                onTap: (index) {
-                  ref
+              if (currentTrack != null)
+                CurrentQueueTile(
+                  track: currentTrack,
+                  isPlaying: isPlaying,
+                  onPlayPause: () => ref
                       .read(playbackNotifierProvider.notifier)
-                      .jumpToQueueIndex(
+                      .togglePlayPause(
+                        indexedTracks: indexedTracks,
+                        currentTrackPath: currentTrack.path,
+                      ),
+                ),
+
+              if (upcomingTracks.isNotEmpty) const Divider(height: 1),
+
+              Expanded(
+                child: QueueUpcomingList(
+                  upcomingTracks: upcomingTracks,
+                  hasCurrentTrack: currentTrack != null,
+                  scrollController: scrollController,
+                  bottomPadding: landscape ? 8 + bottomInset : 8,
+                  onReorder: (oldIndex, newIndex) {
+                    ref
+                        .read(queueNotifierProvider.notifier)
+                        .reorder(
+                          realIndexOf(oldIndex),
+                          realIndexOf(newIndex),
+                          lastPlayedMusicId,
+                        );
+                  },
+                  onDismiss: (index) => ref
+                      .read(playbackNotifierProvider.notifier)
+                      .removeFromQueue(
                         realIndexOf(index),
                         indexedTracks: indexedTracks,
-                      );
-                  Navigator.pop(context);
-                },
+                      ),
+                  onTap: (index) {
+                    ref
+                        .read(playbackNotifierProvider.notifier)
+                        .jumpToQueueIndex(
+                          realIndexOf(index),
+                          indexedTracks: indexedTracks,
+                        );
+                    Navigator.pop(context);
+                  },
+                ),
               ),
-            ),
 
-            // Ordem aleatória e temporizador — atalhos rápidos, igual apps de
-            // música consolidados.
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomInset),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => ref
-                          .read(playbackNotifierProvider.notifier)
-                          .toggleShuffle(),
-                      icon: Icon(
-                        Icons.shuffle,
-                        size: 18,
-                        color: isShuffleActive
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                      label: Text(
-                        'Ordem aleatória',
-                        style: TextStyle(
-                          color: isShuffleActive
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
+              // Ordem aleatória e temporizador — atalhos rápidos, igual apps de
+              // música consolidados.
+              if (!landscape)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomInset),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => ref
+                              .read(playbackNotifierProvider.notifier)
+                              .toggleShuffle(),
+                          icon: Icon(
+                            Icons.shuffle,
+                            size: 18,
+                            color: isShuffleActive
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          label: Text(
+                            'Ordem aleatória',
+                            style: TextStyle(
+                              color: isShuffleActive
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: isShuffleActive
+                                  ? colorScheme.primary
+                                  : colorScheme.outlineVariant,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(
-                          color: isShuffleActive
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => TimerBottomSheet.show(context),
+                          icon: Icon(
+                            Icons.timer_outlined,
+                            size: 18,
+                            color: timerActive
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          label: Text(
+                            'Timer',
+                            style: TextStyle(
+                              color: timerActive
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: timerActive
+                                  ? colorScheme.primary
+                                  : colorScheme.outlineVariant,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => TimerBottomSheet.show(context),
-                      icon: Icon(
-                        Icons.timer_outlined,
-                        size: 18,
-                        color: timer.isActive
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
-                      ),
-                      label: Text(
-                        'Timer',
-                        style: TextStyle(
-                          color: timer.isActive
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(
-                          color: timer.isActive
-                              ? colorScheme.primary
-                              : colorScheme.outlineVariant,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+                ),
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+/// Aviso de temporizador ativo. É o único trecho da folha que observa o tempo
+/// restante, então só ele é reconstruído a cada segundo.
+class _QueueTimerBanner extends ConsumerWidget {
+  const _QueueTimerBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final label = ref.watch(
+      timerNotifierProvider.select((s) => s.remainingLabel),
+    );
+    return TimerActiveBanner(
+      remainingLabel: label,
+      onTap: () => TimerBottomSheet.show(context),
     );
   }
 }

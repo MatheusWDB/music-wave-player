@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Bottom sheet arrastável reutilizável: começa em [initialSize] da tela e
@@ -34,11 +36,38 @@ class DraggableSheetScaffold extends StatefulWidget {
 
 class _DraggableSheetScaffoldState extends State<DraggableSheetScaffold> {
   late final DraggableScrollableController _sheetController;
+  Orientation? _lastOrientation;
+
+  // Na horizontal a altura útil é pequena demais pro tamanho inicial/mínimo
+  // do retrato: o conteúdo fixo (cabeçalho, botões) estoura. Lá a folha abre
+  // no máximo e o mínimo sobe.
+  double _effectiveInitial(bool landscape) =>
+      landscape ? widget.maxSize : widget.initialSize;
+
+  double _effectiveMin(bool landscape) => landscape
+      ? math.min(math.max(widget.minSize, 0.7), widget.maxSize)
+      : widget.minSize;
 
   @override
   void initState() {
     super.initState();
     _sheetController = DraggableScrollableController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final orientation = MediaQuery.orientationOf(context);
+    final rotated = _lastOrientation != null && _lastOrientation != orientation;
+    _lastOrientation = orientation;
+    // Girou com a folha aberta: o controller mantém a fração do retrato.
+    if (rotated && orientation == Orientation.landscape) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _sheetController.isAttached) {
+          _sheetController.jumpTo(widget.maxSize);
+        }
+      });
+    }
   }
 
   @override
@@ -49,10 +78,14 @@ class _DraggableSheetScaffoldState extends State<DraggableSheetScaffold> {
 
   // Permite redimensionar o sheet arrastando a alça/cabeçalho (área que não
   // é, por si só, um Scrollable ligado ao controller do DraggableScrollableSheet).
-  void _onHandleDragUpdate(DragUpdateDetails details, double screenHeight) {
+  void _onHandleDragUpdate(
+    DragUpdateDetails details,
+    double screenHeight,
+    double minSize,
+  ) {
     final deltaFraction = details.delta.dy / screenHeight;
     final newSize = (_sheetController.size - deltaFraction).clamp(
-      widget.minSize,
+      minSize,
       widget.maxSize,
     );
     _sheetController.jumpTo(newSize);
@@ -62,15 +95,18 @@ class _DraggableSheetScaffoldState extends State<DraggableSheetScaffold> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final screenHeight = MediaQuery.of(context).size.height;
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final minSize = _effectiveMin(landscape);
 
     return DraggableScrollableSheet(
       controller: _sheetController,
-      initialChildSize: widget.initialSize,
-      minChildSize: widget.minSize,
+      initialChildSize: _effectiveInitial(landscape),
+      minChildSize: minSize,
       maxChildSize: widget.maxSize,
       expand: false,
       snap: true,
-      snapSizes: [widget.minSize, widget.maxSize],
+      snapSizes: [minSize, widget.maxSize],
       builder: (context, scrollController) {
         return Material(
           color: colorScheme.surface,
@@ -81,7 +117,7 @@ class _DraggableSheetScaffoldState extends State<DraggableSheetScaffold> {
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onVerticalDragUpdate: (details) =>
-                    _onHandleDragUpdate(details, screenHeight),
+                    _onHandleDragUpdate(details, screenHeight, minSize),
                 child: Column(
                   children: [
                     Center(
