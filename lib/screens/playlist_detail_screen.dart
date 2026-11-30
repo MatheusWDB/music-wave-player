@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_wave_player/components/collection_actions_menu.dart';
 import 'package:music_wave_player/components/custom_image_options_sheet.dart';
+import 'package:music_wave_player/components/detail_list_scaffold.dart';
 import 'package:music_wave_player/components/list_play_button.dart';
 import 'package:music_wave_player/components/playlist_header_card.dart';
 import 'package:music_wave_player/components/playlist_track_tile.dart';
@@ -163,136 +165,85 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         .watch(customImagesProvider)
         .pathFor(CustomImageType.playlist, '${_playlist.id}');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_playlist.name),
-        actions: [
-          if (_playlist.name != FavoritesService.favoritesName)
-            IconButton(
-              icon: Icon(Icons.edit_outlined, color: colorScheme.onSurface),
-              onPressed: _rename,
-              tooltip: 'Renomear',
-            ),
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert, color: colorScheme.onSurface),
-            onSelected: (value) async {
-              if (value == 'play') {
-                await _playPlaylist(allTracks);
-                if (context.mounted) Navigator.pop(context);
-              } else if (value == 'insert_next') {
-                ref
-                    .read(queueNotifierProvider.notifier)
-                    .insertAfterCurrent(ids);
-                _showQueueSnack('Músicas adicionadas após a atual');
-              } else if (value == 'add_end') {
-                ref.read(queueNotifierProvider.notifier).addToEnd(ids);
-                _showQueueSnack('Músicas adicionadas ao final da fila');
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'play',
-                child: Row(
-                  children: [
-                    Icon(Icons.play_arrow_outlined),
-                    SizedBox(width: 12),
-                    Text('Tocar playlist'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'insert_next',
-                child: Row(
-                  children: [
-                    Icon(Icons.queue_play_next_outlined),
-                    SizedBox(width: 12),
-                    Text('Tocar a seguir'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'add_end',
-                child: Row(
-                  children: [
-                    Icon(Icons.add_to_queue_outlined),
-                    SizedBox(width: 12),
-                    Text('Adicionar à fila'),
-                  ],
-                ),
-              ),
-            ],
+    return DetailListScaffold(
+      title: _playlist.name,
+      actions: [
+        if (_playlist.name != FavoritesService.favoritesName)
+          IconButton(
+            icon: Icon(Icons.edit_outlined, color: colorScheme.onSurface),
+            onPressed: _rename,
+            tooltip: 'Renomear',
           ),
-        ],
+        CollectionActionsMenu(
+          iconColor: colorScheme.onSurface,
+          onPlay: () async {
+            await _playPlaylist(allTracks);
+            if (context.mounted) Navigator.pop(context);
+          },
+          onInsertNext: () {
+            ref.read(queueNotifierProvider.notifier).insertAfterCurrent(ids);
+            _showQueueSnack('Músicas adicionadas após a atual');
+          },
+          onAddToEnd: () {
+            ref.read(queueNotifierProvider.notifier).addToEnd(ids);
+            _showQueueSnack('Músicas adicionadas ao final da fila');
+          },
+        ),
+      ],
+      loading: _loading,
+      header: PlaylistHeaderCard(
+        name: _playlist.name,
+        coverPath:
+            customPath ?? (tracks.isNotEmpty ? tracks.first.coverPath : null),
+        onCoverTap: () => CustomImageOptionsSheet.show(
+          context,
+          ref,
+          type: CustomImageType.playlist,
+          entityKey: '${_playlist.id}',
+        ),
+        trackCount: tracks.length,
+        durationLabel: _formatDuration(
+          tracks.fold(0, (sum, t) => sum + t.durationMs),
+        ),
+        playButton: tracks.isNotEmpty
+            ? ListPlayButton(
+                tracks: tracks,
+                showShuffle: true,
+                onStart: () async {
+                  await _playPlaylist(allTracks);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              )
+            : null,
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                PlaylistHeaderCard(
-                  name: _playlist.name,
-                  coverPath:
-                      customPath ??
-                      (tracks.isNotEmpty ? tracks.first.coverPath : null),
-                  onCoverTap: () => CustomImageOptionsSheet.show(
-                    context,
-                    ref,
-                    type: CustomImageType.playlist,
-                    entityKey: '${_playlist.id}',
-                  ),
-                  trackCount: tracks.length,
-                  durationLabel: _formatDuration(
-                    tracks.fold(0, (sum, t) => sum + t.durationMs),
-                  ),
-                  playButton: tracks.isNotEmpty
-                      ? ListPlayButton(
-                          tracks: tracks,
-                          showShuffle: true,
-                          onStart: () async {
-                            await _playPlaylist(allTracks);
-                            if (context.mounted) Navigator.pop(context);
-                          },
-                        )
-                      : null,
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: tracks.isEmpty
-                      ? Center(
-                          child: Text(
-                            'Nenhuma música ainda.\nToque + para adicionar.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: tracks.length,
-                          itemBuilder: (context, index) {
-                            final track = tracks[index];
-                            return PlaylistTrackTile(
-                              track: track,
-                              isCurrentTrack: track.id == currentTrackId,
-                              onRemove: () => _removeTrack(track.id!),
-                              onRate: () =>
-                                  RatingBottomSheet.show(context, track: track),
-                              onHide: () => _hideTrack(track),
-                              onTap: () {
-                                ref
-                                    .read(playbackNotifierProvider.notifier)
-                                    .playTrack(
-                                      track.id!,
-                                      indexedTracks: allTracks,
-                                      trackPath: track.path,
-                                      contextTracks: tracks,
-                                    );
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+      itemCount: tracks.length,
+      emptyState: Center(
+        child: Text(
+          'Nenhuma música ainda.\nToque + para adicionar.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+        ),
+      ),
+      itemBuilder: (context, index) {
+        final track = tracks[index];
+        return PlaylistTrackTile(
+          track: track,
+          isCurrentTrack: track.id == currentTrackId,
+          onRemove: () => _removeTrack(track.id!),
+          onRate: () => RatingBottomSheet.show(context, track: track),
+          onHide: () => _hideTrack(track),
+          onTap: () {
+            ref
+                .read(playbackNotifierProvider.notifier)
+                .playTrack(
+                  track.id!,
+                  indexedTracks: allTracks,
+                  trackPath: track.path,
+                  contextTracks: tracks,
+                );
+          },
+        );
+      },
       floatingActionButton: FloatingActionButton(
         onPressed: () => _addTracks(allTracks),
         tooltip: 'Adicionar músicas',

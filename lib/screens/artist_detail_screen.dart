@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_wave_player/components/collection_actions_menu.dart';
 import 'package:music_wave_player/components/cover_art_widget.dart';
 import 'package:music_wave_player/components/custom_image_options_sheet.dart';
+import 'package:music_wave_player/components/detail_list_scaffold.dart';
+import 'package:music_wave_player/components/entity_header.dart';
 import 'package:music_wave_player/components/editable_image_frame.dart';
 import 'package:music_wave_player/components/list_play_button.dart';
 import 'package:music_wave_player/components/listening_stats_section.dart';
@@ -160,99 +163,51 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
       color: colorScheme.onPrimaryContainer,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.artist),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'insert_next') {
-                ref
-                    .read(queueNotifierProvider.notifier)
-                    .insertAfterCurrent(ids);
-                _showSnack('Músicas adicionadas após a atual');
-              } else if (value == 'add_end') {
-                ref.read(queueNotifierProvider.notifier).addToEnd(ids);
-                _showSnack('Músicas adicionadas ao final da fila');
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'insert_next',
-                child: Row(
-                  children: [
-                    Icon(Icons.queue_play_next_outlined),
-                    SizedBox(width: 12),
-                    Text('Tocar a seguir'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'add_end',
-                child: Row(
-                  children: [
-                    Icon(Icons.add_to_queue_outlined),
-                    SizedBox(width: 12),
-                    Text('Adicionar à fila'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      body: Column(
+    return DetailListScaffold(
+      title: widget.artist,
+      actions: [
+        CollectionActionsMenu(
+          onInsertNext: () {
+            ref.read(queueNotifierProvider.notifier).insertAfterCurrent(ids);
+            _showSnack('Músicas adicionadas após a atual');
+          },
+          onAddToEnd: () {
+            ref.read(queueNotifierProvider.notifier).addToEnd(ids);
+            _showSnack('Músicas adicionadas ao final da fila');
+          },
+        ),
+      ],
+      header: Column(
         children: [
-          // Cabeçalho
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                EditableImageFrame(
-                  onTap: () => CustomImageOptionsSheet.show(
-                    context,
-                    ref,
-                    type: CustomImageType.artist,
-                    entityKey: widget.artist,
-                  ),
-                  child: CircleAvatar(
-                    radius: 40,
-                    backgroundColor: colorScheme.primaryContainer,
-                    child: customPath == null
-                        ? avatarFallback
-                        : ClipOval(
-                            child: Image.file(
-                              File(customPath),
-                              fit: BoxFit.cover,
-                              width: 80,
-                              height: 80,
-                              errorBuilder: (_, __, ___) => avatarFallback,
-                            ),
-                          ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.artist,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+          EntityHeader(
+            leading: EditableImageFrame(
+              onTap: () => CustomImageOptionsSheet.show(
+                context,
+                ref,
+                type: CustomImageType.artist,
+                entityKey: widget.artist,
+              ),
+              child: CircleAvatar(
+                radius: 40,
+                backgroundColor: colorScheme.primaryContainer,
+                child: customPath == null
+                    ? avatarFallback
+                    : ClipOval(
+                        child: Image.file(
+                          File(customPath),
+                          fit: BoxFit.cover,
+                          width: 80,
+                          height: 80,
+                          errorBuilder: (_, __, ___) => avatarFallback,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_tracks.map((t) => t.album).toSet().length} álbum${_tracks.map((t) => t.album).toSet().length == 1 ? '' : 's'} · ${_tracks.length} música${_tracks.length == 1 ? '' : 's'} · ${_formatDuration(_tracks.fold(0, (sum, t) => sum + t.durationMs))}',
-                        style: TextStyle(color: colorScheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_tracks.isNotEmpty)
-                  ListPlayButton(
+              ),
+            ),
+            title: widget.artist,
+            info:
+                '${_tracks.map((t) => t.album).toSet().length} álbum${_tracks.map((t) => t.album).toSet().length == 1 ? '' : 's'} · ${_tracks.length} música${_tracks.length == 1 ? '' : 's'} · ${_formatDuration(_tracks.fold(0, (sum, t) => sum + t.durationMs))}',
+            trailing: _tracks.isNotEmpty
+                ? ListPlayButton(
                     tracks: _tracks,
                     showShuffle: true,
                     onStart: () {
@@ -272,12 +227,9 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
                           );
                       Navigator.pop(context);
                     },
-                  ),
-              ],
-            ),
+                  )
+                : null,
           ),
-
-          // Estatísticas
           ListeningStatsSection(
             loading: _loadingStats,
             totalSeconds: totalArtistSeconds,
@@ -287,156 +239,132 @@ class _ArtistDetailScreenState extends ConsumerState<ArtistDetailScreen> {
             onPeriodSelected: _onPeriodSelected,
             onYearSelected: _onYearSelected,
           ),
-
           const SizedBox(height: 8),
-          const Divider(height: 1),
-
-          // Lista de músicas
-          Expanded(
-            child: _tracks.isEmpty
-                ? Center(
-                    child: Text(
-                      'Nenhuma música visível.',
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: _tracks.length,
-                    itemBuilder: (context, index) {
-                      final track = _tracks[index];
-                      final trackSeconds = _trackSeconds[track.id] ?? 0;
-
-                      return ListTile(
-                        leading: CoverArtWidget(
-                          coverPath: track.coverPath,
-                          size: 44,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        title: Text(
-                          track.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: track.id == currentTrackId
-                                ? colorScheme.primary
-                                : null,
-                          ),
-                        ),
-                        subtitle: Text(
-                          track.album,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (trackSeconds > 0)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 4),
-                                child: Text(
-                                  ListeningStatsSection.formatSeconds(
-                                    trackSeconds,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                            PopupMenuButton<String>(
-                              icon: Icon(
-                                Icons.more_vert,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              onSelected: (value) async {
-                                if (value == 'insert_next') {
-                                  ref
-                                      .read(queueNotifierProvider.notifier)
-                                      .insertAfterCurrent([track.id!]);
-                                  _showSnack('Música adicionada após a atual');
-                                } else if (value == 'add_end') {
-                                  ref
-                                      .read(queueNotifierProvider.notifier)
-                                      .addToEnd([track.id!]);
-                                  _showSnack(
-                                    'Música adicionada ao final da fila',
-                                  );
-                                } else if (value == 'rate') {
-                                  await RatingBottomSheet.show(
-                                    context,
-                                    track: track,
-                                  );
-                                } else if (value == 'hide') {
-                                  await _hideTrack(track);
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'insert_next',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.queue_play_next_outlined),
-                                      SizedBox(width: 12),
-                                      Text('Tocar a seguir'),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'add_end',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.add_to_queue_outlined),
-                                      SizedBox(width: 12),
-                                      Text('Adicionar à fila'),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'rate',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.star_outline),
-                                      SizedBox(width: 12),
-                                      Text('Avaliar'),
-                                    ],
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'hide',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.visibility_off_outlined),
-                                      SizedBox(width: 12),
-                                      Text('Ocultar'),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        onTap: () {
-                          final allTracks =
-                              ref
-                                  .read(indexingNotifierProvider)
-                                  .valueOrNull
-                                  ?.indexedTracks ??
-                              const <MusicTrack>[];
-                          ref
-                              .read(playbackNotifierProvider.notifier)
-                              .playTrack(
-                                track.id!,
-                                indexedTracks: allTracks,
-                                trackPath: track.path,
-                                contextTracks: _tracks,
-                              );
-                        },
-                      );
-                    },
-                  ),
-          ),
         ],
       ),
+      itemCount: _tracks.length,
+      emptyState: Center(
+        child: Text(
+          'Nenhuma música visível.',
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+        ),
+      ),
+      itemBuilder: (context, index) {
+        final track = _tracks[index];
+        final trackSeconds = _trackSeconds[track.id] ?? 0;
+
+        return ListTile(
+          leading: CoverArtWidget(
+            coverPath: track.coverPath,
+            size: 44,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          title: Text(
+            track.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: track.id == currentTrackId ? colorScheme.primary : null,
+            ),
+          ),
+          subtitle: Text(
+            track.album,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (trackSeconds > 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Text(
+                    ListeningStatsSection.formatSeconds(trackSeconds),
+                    style: TextStyle(fontSize: 11, color: colorScheme.primary),
+                  ),
+                ),
+              PopupMenuButton<String>(
+                icon: Icon(
+                  Icons.more_vert,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onSelected: (value) async {
+                  if (value == 'insert_next') {
+                    ref.read(queueNotifierProvider.notifier).insertAfterCurrent(
+                      [track.id!],
+                    );
+                    _showSnack('Música adicionada após a atual');
+                  } else if (value == 'add_end') {
+                    ref.read(queueNotifierProvider.notifier).addToEnd([
+                      track.id!,
+                    ]);
+                    _showSnack('Música adicionada ao final da fila');
+                  } else if (value == 'rate') {
+                    await RatingBottomSheet.show(context, track: track);
+                  } else if (value == 'hide') {
+                    await _hideTrack(track);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'insert_next',
+                    child: Row(
+                      children: [
+                        Icon(Icons.queue_play_next_outlined),
+                        SizedBox(width: 12),
+                        Text('Tocar a seguir'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'add_end',
+                    child: Row(
+                      children: [
+                        Icon(Icons.add_to_queue_outlined),
+                        SizedBox(width: 12),
+                        Text('Adicionar à fila'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'rate',
+                    child: Row(
+                      children: [
+                        Icon(Icons.star_outline),
+                        SizedBox(width: 12),
+                        Text('Avaliar'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'hide',
+                    child: Row(
+                      children: [
+                        Icon(Icons.visibility_off_outlined),
+                        SizedBox(width: 12),
+                        Text('Ocultar'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          onTap: () {
+            final allTracks =
+                ref.read(indexingNotifierProvider).valueOrNull?.indexedTracks ??
+                const <MusicTrack>[];
+            ref
+                .read(playbackNotifierProvider.notifier)
+                .playTrack(
+                  track.id!,
+                  indexedTracks: allTracks,
+                  trackPath: track.path,
+                  contextTracks: _tracks,
+                );
+          },
+        );
+      },
     );
   }
 }
