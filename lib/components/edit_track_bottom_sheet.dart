@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_wave_player/components/pick_playlist_dialog.dart';
+import 'package:music_wave_player/components/scrollable_sheet_body.dart';
 import 'package:music_wave_player/data/playlist_database.dart';
 import 'package:music_wave_player/models/music_track.dart';
 import 'package:music_wave_player/providers/indexing_notifier.dart';
@@ -112,15 +113,11 @@ class _EditTrackBottomSheetState extends ConsumerState<EditTrackBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset =
-        MediaQuery.of(context).viewInsets.bottom +
-        MediaQuery.of(context).padding.bottom;
 
     return Material(
       color: colorScheme.surface,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
+      child: ScrollableSheetBody(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

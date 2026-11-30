@@ -12,20 +12,28 @@ class RootDirectoryConfigScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Biblioteca')),
       body: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: 10.0,
-          children: [
-            const LibrarySetupHeader(),
-            const DirectoryPickerCard(),
-            Text(
-              "Arquivos de áudio válidos: .mp3, .m4a, etc.",
-              style: TextStyle(
-                color: colorScheme.onSurfaceVariant,
-                fontSize: 12.0,
+        // Centralizado quando cabe; rola quando falta altura (horizontal).
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 10.0,
+                children: [
+                  const LibrarySetupHeader(),
+                  const DirectoryPickerCard(),
+                  Text(
+                    "Arquivos de áudio válidos: .mp3, .m4a, etc.",
+                    style: TextStyle(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: 12.0,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );

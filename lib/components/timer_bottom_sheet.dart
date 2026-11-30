@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:music_wave_player/components/scrollable_sheet_body.dart';
 import 'package:music_wave_player/components/timer_custom_duration_picker.dart';
 import 'package:music_wave_player/components/timer_preset_options.dart';
 import 'package:music_wave_player/providers/timer_notifier.dart';
@@ -46,14 +47,12 @@ class _TimerBottomSheetState extends ConsumerState<TimerBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).padding.bottom;
     final timer = ref.watch(timerNotifierProvider);
 
     return Material(
       color: colorScheme.surface,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(24, 20, 24, 24 + bottomInset),
+      child: ScrollableSheetBody(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
