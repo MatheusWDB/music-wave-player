@@ -6,7 +6,7 @@ part of 'playback_notifier.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$playbackNotifierHash() => r'2a8f53a5b364cba1f1469eb8676b788d0d3b3c17';
+String _$playbackNotifierHash() => r'5cee0e5a38d9484f86140e5cccdb764400b422aa';
 
 /// Coordena as ações de reprodução: play, pause, next, previous, repeat.
 /// Substitui o antigo [PlaybackController] — depende de [QueueNotifier]

@@ -6,7 +6,7 @@ part of 'timer_notifier.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$timerNotifierHash() => r'759f8937fe54b9450e462baa6e59930d68c33f37';
+String _$timerNotifierHash() => r'9e99af234f5643ad3f9baac58598471079e4c31e';
 
 /// Gerencia o temporizador de sono: por duração, fim da música atual ou
 /// fim da fila. Substitui o antigo [SleepTimerService] — depende de

@@ -343,17 +343,8 @@ class PlaybackNotifier extends _$PlaybackNotifier {
     state = AsyncData(current.copyWith(isPlaying: nowPlaying));
 
     if (nowPlaying) {
-      // Se a pausa atual veio do temporizador ao fim da faixa, avança para
-      // a próxima em vez de retomar do zero.
-      final pausedAtEnd = audioHandler.consumePausedAtTrackEnd();
-      DiagLog.player(
-        'togglePlayPause: retomando (pausadoNoFimDaFaixa=$pausedAtEnd)',
-      );
-      if (pausedAtEnd) {
-        playNextTrack(indexedTracks: indexedTracks);
-      } else {
-        audioHandler.play();
-      }
+      DiagLog.player('togglePlayPause: retomando');
+      audioHandler.play();
     } else {
       _saveLastSeekPosition(current.currentPositionMs);
       audioHandler.pause();
@@ -363,6 +354,8 @@ class PlaybackNotifier extends _$PlaybackNotifier {
   void playNextTrack({
     required List<MusicTrack> indexedTracks,
     bool isAutoAdvance = false,
+    // false: carrega a próxima faixa e deixa pausada (temporizador de sono).
+    bool autoplay = true,
   }) {
     final queueNotifier = ref.read(queueNotifierProvider.notifier);
     final queueState = ref.read(queueNotifierProvider);
@@ -447,6 +440,7 @@ class PlaybackNotifier extends _$PlaybackNotifier {
       indexedTracks: indexedTracks,
       trackPath: track.path,
       regenerateQueue: false,
+      autoplay: autoplay,
       isAutoAdvance: isAutoAdvance,
     );
   }
@@ -547,6 +541,35 @@ class PlaybackNotifier extends _$PlaybackNotifier {
       return;
     }
     playNextTrack(indexedTracks: indexedTracks, isAutoAdvance: true);
+  }
+
+  /// Recarrega a faixa atual do início e deixa pausada (temporizador de fim
+  /// de música com repetir faixa ligado).
+  Future<void> restartCurrentPaused({
+    required List<MusicTrack> indexedTracks,
+  }) async {
+    final current = state.valueOrNull;
+    final id = current?.lastPlayedMusicId;
+    if (current == null || id == null) return;
+
+    final track = indexedTracks.where((t) => t.id == id).firstOrNull;
+    if (track == null) return;
+
+    DiagLog.player('restartCurrentPaused: faixa=$id');
+    _switchingTracks++;
+    try {
+      state = AsyncData(
+        current.copyWith(
+          currentPositionMs: 0,
+          lastSeekPositionMs: 0,
+          isPlaying: false,
+        ),
+      );
+      await _saveLastSeekPosition(0);
+      await ref.read(musicAudioHandlerProvider).loadTrack(track.path);
+    } finally {
+      _switchingTracks--;
+    }
   }
 
   void toggleShuffle() {

@@ -62,14 +62,6 @@ class MusicAudioHandler {
 
   Timer? _periodicSaveTimer;
 
-  // Marca quando a pausa atual foi causada pelo temporizador ao atingir o
-  // fim natural da faixa (ver _completedSub). Necessário porque o mpv, sem
-  // keep-open configurado, reseta position/completed para 0 ao chegar no
-  // EOF — tornando esses estados não confiáveis para decidir, num play()
-  // manual posterior, se deve retomar a faixa atual ou avançar para a
-  // próxima.
-  bool _pausedAtTrackEnd = false;
-
   // Janela em que um avanço automático de faixa deve ser descartado porque o
   // temporizador de duração pausou a reprodução no mesmo instante em que a
   // faixa terminava (ver [pauseForSleepTimer] e [play]).
@@ -118,15 +110,6 @@ class MusicAudioHandler {
           ? InterruptionPolicy.pauseAndResume
           : InterruptionPolicy.pauseOnly,
     );
-  }
-
-  /// Retorna true se a pausa atual foi causada pelo temporizador ao fim da
-  /// faixa, e reseta a flag (consumo único). Ver comentário do campo
-  /// [_pausedAtTrackEnd].
-  bool consumePausedAtTrackEnd() {
-    final value = _pausedAtTrackEnd;
-    _pausedAtTrackEnd = false;
-    return value;
   }
 
   void updateCrossfade(int durationSeconds) {
@@ -547,10 +530,7 @@ class MusicAudioHandler {
     });
 
     _mediaCommandSub = player.stream.mediaSessionCommands.listen((command) {
-      _diag(
-        'MediaSession comando: ${command.runtimeType} '
-        '(pausedAtTrackEnd=$_pausedAtTrackEnd)',
-      );
+      _diag('MediaSession comando: ${command.runtimeType}');
       switch (command) {
         case MediaSessionCommandNext():
           skipToNext();
@@ -564,20 +544,6 @@ class MusicAudioHandler {
           // caso explícito (evita cair no default silenciosamente e
           // documenta que já foi considerado).
           break;
-        case MediaSessionCommandPlay():
-        case MediaSessionCommandPlayPause():
-          // O mpv_audio_kit auto-aplica play()/pause() no player nativo
-          // ANTES de emitir este evento (ver player_media_session.part.dart
-          // do pacote), sem passar pelo nosso fluxo (PlaybackNotifier).
-          // Se a pausa atual veio do temporizador ao fim da faixa, esse
-          // play() nativo só retomou a faixa já finalizada do zero —
-          // corrige aqui chamando a mesma lógica de avanço/repetição usada
-          // no fim natural da faixa.
-          if (consumePausedAtTrackEnd()) {
-            _ref
-                .read(playbackNotifierProvider.notifier)
-                .trackDidFinish(indexedTracks: _indexedTracks);
-          }
         default:
           break;
       }
@@ -613,10 +579,10 @@ class MusicAudioHandler {
     );
   }
 
-  /// Avança para a próxima faixa (ou pausa, se o temporizador determinou
-  /// isso ao chegar no fim). Compartilhado entre o "completed" nativo do
+  /// Trata o fim de uma faixa. Compartilhado entre o "completed" nativo do
   /// mpv, o gatilho de effectiveEndMs (silêncio final detectado) e o
-  /// watchdog de faixa travada no fim.
+  /// watchdog de faixa travada no fim. Sem temporizador, avança normalmente;
+  /// com ele, a ação vem de [TimerNotifier.onTrackFinished].
   void _finishTrack({required String reason}) {
     if (_trackFinishEmitted) {
       _diag('_finishTrack($reason) ignorado: já emitido pra essa faixa');
@@ -624,28 +590,27 @@ class MusicAudioHandler {
     }
     _trackFinishEmitted = true;
 
-    final shouldPause = _ref
-        .read(timerNotifierProvider.notifier)
-        .onTrackFinished();
+    final action = _ref.read(timerNotifierProvider.notifier).onTrackFinished();
     _diag(
-      '_finishTrack($reason): temporizador manda pausar=$shouldPause, '
+      '_finishTrack($reason): ação do temporizador=${action.name}, '
       'tocando=${player.state.playing}, '
       'pos=${player.state.position.inMilliseconds}ms, '
       'dur=${player.state.duration.inMilliseconds}ms',
     );
-    if (shouldPause) {
-      _pausedAtTrackEnd = true;
-      player.pause();
-      // Pausa veio do temporizador, não do usuário: zera a posição salva
-      // para resume em vez de deixar a faixa marcada como "quase no fim".
-      _ref
-          .read(playbackNotifierProvider.notifier)
-          .saveCurrentPositionForResume(0);
-      return;
+
+    final playback = _ref.read(playbackNotifierProvider.notifier);
+    switch (action) {
+      case TimerFinishAction.none:
+        playback.trackDidFinish(indexedTracks: _indexedTracks);
+      case TimerFinishAction.restartPaused:
+        player.pause();
+        playback.restartCurrentPaused(indexedTracks: _indexedTracks);
+      case TimerFinishAction.advancePaused:
+      case TimerFinishAction.clearQueue:
+        // playNextTrack já limpa a fila quando ela acaba sem repetir fila.
+        player.pause();
+        playback.playNextTrack(indexedTracks: _indexedTracks, autoplay: false);
     }
-    _ref
-        .read(playbackNotifierProvider.notifier)
-        .trackDidFinish(indexedTracks: _indexedTracks);
   }
 
   /// Atalho para a lista de faixas indexadas, usada pelos métodos que
@@ -677,7 +642,6 @@ class MusicAudioHandler {
       _logLoudness('loadTrack "$path" iniciado (geração $myGeneration)'),
     );
 
-    _pausedAtTrackEnd = false;
     _effectiveEndTriggered = false;
     _trackFinishEmitted = false;
     _stuckAtEndWatchdog?.cancel();

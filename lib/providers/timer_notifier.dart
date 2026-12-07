@@ -2,12 +2,29 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:music_wave_player/providers/music_audio_handler_provider.dart';
+import 'package:music_wave_player/providers/playback_notifier.dart';
 import 'package:music_wave_player/providers/queue_notifier.dart';
 import 'package:music_wave_player/services/diag_log.dart';
 
 part 'timer_notifier.g.dart';
 
 enum SleepTimerMode { duration, endOfTrack, endOfQueue }
+
+/// O que o audio handler deve fazer quando uma faixa termina com o
+/// temporizador ativo.
+enum TimerFinishAction {
+  /// Temporizador não disparou: segue o fluxo normal da fila.
+  none,
+
+  /// Avança para a próxima faixa e deixa pausada.
+  advancePaused,
+
+  /// Reinicia a mesma faixa e deixa pausada (repetir faixa ligado).
+  restartPaused,
+
+  /// Fim da fila sem repetir: limpa a fila.
+  clearQueue,
+}
 
 /// Estado imutável do temporizador de sono.
 class TimerState {
@@ -91,31 +108,43 @@ class TimerNotifier extends _$TimerNotifier {
     state = const TimerState();
   }
 
-  /// Chamado pelo audio handler quando uma faixa termina.
-  /// Retorna true se o timer foi disparado (deve pausar).
-  bool onTrackFinished() {
-    if (!state.isActive) return false;
+  /// Chamado pelo audio handler quando uma faixa termina. Retorna a ação
+  /// que o handler deve executar (ver [TimerFinishAction]).
+  TimerFinishAction onTrackFinished() {
+    if (!state.isActive) return TimerFinishAction.none;
+
+    final repeatMode =
+        ref.read(playbackNotifierProvider).valueOrNull?.repeatMode ?? 'Off';
 
     if (state.mode == SleepTimerMode.endOfTrack) {
-      DiagLog.player('timer: fim da música atingido — manda pausar');
+      DiagLog.player(
+        'timer: fim da música atingido (repeat=$repeatMode) — manda pausar',
+      );
       _cancelTicker();
       state = const TimerState();
-      return true;
+      return repeatMode == 'One'
+          ? TimerFinishAction.restartPaused
+          : TimerFinishAction.advancePaused;
     }
 
     if (state.mode == SleepTimerMode.endOfQueue) {
       final queueState = ref.read(queueNotifierProvider);
       final isLast =
           queueState.currentQueueIndex >= queueState.playbackQueue.length - 1;
-      DiagLog.player('timer: fim da fila — última faixa=$isLast');
-      if (isLast) {
-        _cancelTicker();
-        state = const TimerState();
-        return true;
-      }
+      DiagLog.player(
+        'timer: fim da fila — última faixa=$isLast, repeat=$repeatMode',
+      );
+      if (!isLast) return TimerFinishAction.none;
+
+      _cancelTicker();
+      state = const TimerState();
+      // Com repetir fila, a fila recomeça; sem ele, é limpa de vez.
+      return repeatMode == 'All'
+          ? TimerFinishAction.advancePaused
+          : TimerFinishAction.clearQueue;
     }
 
-    return false;
+    return TimerFinishAction.none;
   }
 
   void _onTick(Timer _) {
