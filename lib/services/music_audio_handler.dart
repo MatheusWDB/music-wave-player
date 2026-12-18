@@ -30,6 +30,10 @@ class MusicAudioHandler {
   // importa qual mecanismo dispara primeiro (completed nativo,
   // effectiveEndMs ou o watchdog de "travou no fim" abaixo).
   bool _trackFinishEmitted = false;
+  // Faixa que o player já terminou de carregar. Durante uma troca, o
+  // currentTrackProvider já aponta pra faixa nova enquanto posição e duração
+  // ainda são da anterior; avaliar o fim nessa janela pulava a faixa nova.
+  int? _readyTrackId;
 
   Timer? _crossfadeTimer;
   bool _crossfadeInProgress = false;
@@ -346,8 +350,17 @@ class MusicAudioHandler {
           .read(playbackNotifierProvider.notifier)
           .updateCurrentPosition(pos.inMilliseconds);
 
+      final track = _ref.read(currentTrackProvider);
+      if (_readyTrackId == null || track?.id != _readyTrackId) return;
+
+      final durationMs = player.state.duration.inMilliseconds;
+      final effectiveEndMs = track?.effectiveEndMs;
+      final hasTrimmedEnd =
+          effectiveEndMs != null && effectiveEndMs < durationMs - 1000;
+
       // Dispara fade out nos últimos X segundos da faixa atual
-      if (_crossfadeDuration > 0 &&
+      if (!hasTrimmedEnd &&
+          _crossfadeDuration > 0 &&
           !_endOfTrackFadeStarted &&
           !_crossfadeInProgress &&
           player.state.playing) {
@@ -368,23 +381,16 @@ class MusicAudioHandler {
       // Se o SilenceDetectionService já identificou onde o conteúdo de
       // áudio real termina (silêncio final longo, ex: "Haunted"), avança
       // direto nesse ponto — sem depender do "completed" nativo do mpv
-      // nem tocar o silêncio até o fim.
-      if (!_effectiveEndTriggered) {
-        final effectiveEndMs = _ref.read(currentTrackProvider)?.effectiveEndMs;
-        final durationMs = player.state.duration.inMilliseconds;
-        if (effectiveEndMs != null &&
-            effectiveEndMs < durationMs - 1000 &&
-            pos.inMilliseconds >= effectiveEndMs) {
-          _effectiveEndTriggered = true;
-          _diag(
-            'effectiveEnd atingido (pos=${pos.inMilliseconds}ms, effectiveEnd=${effectiveEndMs}ms, dur=${durationMs}ms)',
-          );
-          // Corte abrupto no ponto exato soa estranho (ex: cauda de
-          // reverb ainda decaindo). Um fade curto disfarça a transição.
-          unawaited(
-            _fadeOut(2).then((_) => _finishTrack(reason: 'effectiveEnd')),
-          );
-        }
+      // nem tocar o silêncio até o fim. O fade termina no fim efetivo, em vez
+      // de começar nele, pra não ser aplicado sobre o silêncio.
+      if (hasTrimmedEnd &&
+          !_effectiveEndTriggered &&
+          pos.inMilliseconds >= effectiveEndMs - _crossfadeDuration * 1000) {
+        _effectiveEndTriggered = true;
+        _diag(
+          'effectiveEnd atingido (pos=${pos.inMilliseconds}ms, effectiveEnd=${effectiveEndMs}ms, dur=${durationMs}ms)',
+        );
+        unawaited(fadeOutThenCall(() => _finishTrack(reason: 'effectiveEnd')));
       }
 
       // Watchdog: alguns arquivos específicos nunca emitem "completed" ao
@@ -392,7 +398,6 @@ class MusicAudioHandler {
       // sem avisar) — a faixa fica "tocando" parada pra sempre, sem
       // pausar nem avançar. Se a posição ficar muito perto do fim por
       // tempo demais sem nada resolver isso, força o avanço na mão.
-      final durationMs = player.state.duration.inMilliseconds;
       if (!_trackFinishEmitted && durationMs > 0) {
         final remainingMs = durationMs - pos.inMilliseconds;
         if (remainingMs <= 300) {
@@ -642,6 +647,7 @@ class MusicAudioHandler {
       _logLoudness('loadTrack "$path" iniciado (geração $myGeneration)'),
     );
 
+    _readyTrackId = null;
     _effectiveEndTriggered = false;
     _trackFinishEmitted = false;
     _stuckAtEndWatchdog?.cancel();
@@ -741,6 +747,8 @@ class MusicAudioHandler {
     } else {
       await player.setVolume(_baseVolume);
     }
+    if (superseded()) return;
+    _readyTrackId = track?.id;
   }
 
   /// Detecta silêncio final longo (ver [SilenceDetectionService]) para a
