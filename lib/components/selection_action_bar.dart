@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 
 /// Barra flutuante de ações exibida quando há músicas selecionadas em uma
 /// lista (modo de seleção múltipla). Fica ancorada na base da tela.
+///
+/// Em retrato falta largura pro texto "N selecionadas" e pro botão com
+/// rótulo, então a contagem vira ícone + número e "Adicionar" vira só ícone.
 class SelectionActionBar extends StatelessWidget {
   final int selectedCount;
   final VoidCallback onClear;
   final VoidCallback onHide;
   final VoidCallback onFavorite;
   final VoidCallback onAddToPlaylist;
+
+  /// Só informado dentro de playlists; mostra o botão de remover.
+  final VoidCallback? onRemove;
 
   const SelectionActionBar({
     super.key,
@@ -16,15 +22,24 @@ class SelectionActionBar extends StatelessWidget {
     required this.onHide,
     required this.onFavorite,
     required this.onAddToPlaylist,
+    this.onRemove,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final insets = MediaQuery.paddingOf(context);
+    final compact = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final label = '$selectedCount selecionada${selectedCount == 1 ? '' : 's'}';
+    final sideInset = compact ? 8.0 : 16.0;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + bottomInset),
+      padding: EdgeInsets.fromLTRB(
+        sideInset + insets.left,
+        10,
+        sideInset + insets.right,
+        10 + insets.bottom,
+      ),
       decoration: BoxDecoration(
         color: colorScheme.surface,
         boxShadow: [
@@ -43,10 +58,29 @@ class SelectionActionBar extends StatelessWidget {
             tooltip: 'Cancelar seleção',
           ),
           Expanded(
-            child: Text(
-              '$selectedCount selecionada${selectedCount == 1 ? '' : 's'}',
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: compact
+                ? Semantics(
+                    label: label,
+                    excludeSemantics: true,
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.music_note,
+                          size: 18,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '$selectedCount',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Text(label, overflow: TextOverflow.ellipsis),
           ),
           IconButton(
             onPressed: onHide,
@@ -54,17 +88,31 @@ class SelectionActionBar extends StatelessWidget {
             tooltip: 'Ocultar',
             color: colorScheme.onSurfaceVariant,
           ),
+          if (onRemove != null)
+            IconButton(
+              onPressed: onRemove,
+              icon: const Icon(Icons.remove_circle_outline),
+              tooltip: 'Remover da playlist',
+              color: colorScheme.onSurfaceVariant,
+            ),
           IconButton(
             onPressed: onFavorite,
             icon: const Icon(Icons.favorite_border),
             tooltip: 'Favoritar',
             color: colorScheme.error,
           ),
-          FilledButton.icon(
-            onPressed: onAddToPlaylist,
-            icon: const Icon(Icons.playlist_add),
-            label: const Text('Adicionar'),
-          ),
+          if (compact)
+            IconButton.filled(
+              onPressed: onAddToPlaylist,
+              icon: const Icon(Icons.playlist_add),
+              tooltip: 'Adicionar à playlist',
+            )
+          else
+            FilledButton.icon(
+              onPressed: onAddToPlaylist,
+              icon: const Icon(Icons.playlist_add),
+              label: const Text('Adicionar'),
+            ),
         ],
       ),
     );

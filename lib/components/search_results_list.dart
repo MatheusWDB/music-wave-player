@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:music_wave_player/components/cover_art_widget.dart';
-import 'package:music_wave_player/components/track_options_bottom_sheet.dart';
 import 'package:music_wave_player/models/music_track.dart';
 import 'package:music_wave_player/models/playlist.dart';
 
@@ -12,18 +11,10 @@ class SearchResultsList extends StatelessWidget {
   final Map<String, List<MusicTrack>> artists;
   final Map<String, List<MusicTrack>> albums;
   final List<Playlist> playlists;
-  final int? currentTrackId;
-  final ValueChanged<MusicTrack> onTrackTap;
+  final Widget Function(MusicTrack track) trackTileBuilder;
   final void Function(String artist, List<MusicTrack> tracks) onArtistTap;
   final void Function(String album, List<MusicTrack> tracks) onAlbumTap;
   final ValueChanged<Playlist> onPlaylistTap;
-  final ValueChanged<MusicTrack> onEditTrack;
-  final ValueChanged<MusicTrack> onRateTrack;
-  final ValueChanged<MusicTrack> onAddToPlaylist;
-  final ValueChanged<MusicTrack> onInsertNext;
-  final ValueChanged<MusicTrack> onAddToEnd;
-  final ValueChanged<MusicTrack> onHideTrack;
-  final ValueChanged<MusicTrack> onRecalculateSilence;
 
   const SearchResultsList({
     super.key,
@@ -31,18 +22,10 @@ class SearchResultsList extends StatelessWidget {
     required this.artists,
     required this.albums,
     required this.playlists,
-    required this.onTrackTap,
+    required this.trackTileBuilder,
     required this.onArtistTap,
     required this.onAlbumTap,
     required this.onPlaylistTap,
-    required this.onEditTrack,
-    required this.onRateTrack,
-    required this.onAddToPlaylist,
-    required this.onInsertNext,
-    required this.onAddToEnd,
-    required this.onHideTrack,
-    required this.onRecalculateSilence,
-    this.currentTrackId,
   });
 
   @override
@@ -53,48 +36,7 @@ class SearchResultsList extends StatelessWidget {
       children: [
         if (tracks.isNotEmpty) ...[
           _SectionHeader(label: 'Músicas', colorScheme: colorScheme),
-          ...tracks.map(
-            (track) => ListTile(
-              leading: CoverArtWidget(
-                coverPath: track.coverPath,
-                size: 44,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              title: Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: track.id == currentTrackId
-                      ? colorScheme.primary
-                      : null,
-                ),
-              ),
-              subtitle: Text(
-                '${track.artist} · ${track.album}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                icon: Icon(
-                  Icons.more_vert,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                onPressed: () => TrackOptionsBottomSheet.show(
-                  context,
-                  track: track,
-                  onEdit: () => onEditTrack(track),
-                  onRate: () => onRateTrack(track),
-                  onAddToPlaylist: () => onAddToPlaylist(track),
-                  onInsertNext: () => onInsertNext(track),
-                  onAddToEnd: () => onAddToEnd(track),
-                  onHide: () => onHideTrack(track),
-                  onRecalculateSilence: () => onRecalculateSilence(track),
-                ),
-              ),
-              onTap: () => onTrackTap(track),
-            ),
-          ),
+          ...tracks.map(trackTileBuilder),
         ],
         if (artists.isNotEmpty) ...[
           _SectionHeader(label: 'Artistas', colorScheme: colorScheme),

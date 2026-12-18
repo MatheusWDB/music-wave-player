@@ -18,6 +18,9 @@ class DetailListScaffold extends StatelessWidget {
   final bool loading;
   final Widget? floatingActionButton;
 
+  /// Barra fixa na base da tela (ex.: ações da seleção).
+  final Widget? bottomBar;
+
   const DetailListScaffold({
     super.key,
     required this.title,
@@ -28,6 +31,7 @@ class DetailListScaffold extends StatelessWidget {
     this.actions = const [],
     this.loading = false,
     this.floatingActionButton,
+    this.bottomBar,
   });
 
   @override
@@ -38,6 +42,7 @@ class DetailListScaffold extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: actions),
       floatingActionButton: floatingActionButton,
+      bottomNavigationBar: bottomBar,
       body: loading
           ? const Center(child: CircularProgressIndicator())
           // Só as laterais: o ListView já aplica o inset inferior sozinho.

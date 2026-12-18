@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:music_wave_player/components/edit_track_bottom_sheet.dart';
-import 'package:music_wave_player/components/pick_playlist_dialog.dart';
-import 'package:music_wave_player/components/rating_bottom_sheet.dart';
 import 'package:music_wave_player/components/search_results_list.dart';
 import 'package:music_wave_player/data/playlist_database.dart';
+import 'package:music_wave_player/mixins/track_selection_mixin.dart';
 import 'package:music_wave_player/models/music_track.dart';
 import 'package:music_wave_player/models/playlist.dart';
 import 'package:music_wave_player/providers/current_track_provider.dart';
 import 'package:music_wave_player/providers/indexing_notifier.dart';
 import 'package:music_wave_player/providers/playback_notifier.dart';
-import 'package:music_wave_player/providers/queue_notifier.dart';
 import 'package:music_wave_player/screens/album_detail_screen.dart';
 import 'package:music_wave_player/screens/artist_detail_screen.dart';
+import 'package:music_wave_player/screens/full_player_screen.dart';
 import 'package:music_wave_player/screens/playlist_detail_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -22,7 +20,8 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends ConsumerState<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen>
+    with TrackSelectionMixin<SearchScreen> {
   final TextEditingController _controller = TextEditingController();
   List<Playlist> _playlists = [];
   String _query = '';
@@ -45,7 +44,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _onQueryChanged(String value) {
-    setState(() => _query = value.trim().toLowerCase());
+    setState(() {
+      _query = value.trim().toLowerCase();
+      // A seleção só vale pros resultados que o usuário está vendo.
+      selectedIds.clear();
+    });
   }
 
   List<String> _splitArtists(String artist) {
@@ -103,14 +106,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   // ── Ações ─────────────────────────────────────────────────────────────────
 
-  void _openTrack(MusicTrack track, List<MusicTrack> allTracks) {
-    ref
+  // O teclado cobriria a barra de seleção, que fica na base da tela.
+  @override
+  void toggleSelection(int id) {
+    FocusScope.of(context).unfocus();
+    super.toggleSelection(id);
+  }
+
+  // Os destinos substituem a pesquisa na pilha: ao voltar, o usuário cai na
+  // tela de onde abriu a pesquisa.
+  Future<void> _openTrack(MusicTrack track, List<MusicTrack> allTracks) async {
+    final navigator = Navigator.of(context);
+    await ref
         .read(playbackNotifierProvider.notifier)
         .playTrack(track.id!, indexedTracks: allTracks, trackPath: track.path);
+    if (!mounted) return;
+    navigator.pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => FullPlayerScreen(initialTrackId: track.id),
+      ),
+    );
   }
 
   void _openArtist(String artist, List<MusicTrack> tracks) {
-    Navigator.push(
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => ArtistDetailScreen(artist: artist, tracks: tracks),
@@ -119,7 +138,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _openAlbum(String album, List<MusicTrack> tracks) {
-    Navigator.push(
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => AlbumDetailScreen(album: album, tracks: tracks),
@@ -128,7 +147,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _openPlaylist(Playlist playlist) {
-    Navigator.push(
+    Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (_) => PlaylistDetailScreen(playlist: playlist),
@@ -136,89 +155,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  Future<void> _rateTrack(MusicTrack track) {
-    return RatingBottomSheet.show(context, track: track);
-  }
-
-  Future<void> _editTrack(MusicTrack track) {
-    return EditTrackBottomSheet.show(context, track: track);
-  }
-
-  Future<void> _addTrackToPlaylist(MusicTrack track) async {
-    final playlists = await PlaylistDatabase.instance.readAllPlaylists();
-    if (!mounted) return;
-
-    final playlistId = await PickPlaylistDialog.show(
-      context,
-      playlists: playlists,
-    );
-    if (playlistId == null) return;
-
-    await PlaylistDatabase.instance.addTracks(playlistId, [track.id!]);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Música adicionada à playlist!'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Theme.of(context).colorScheme.primary,
-        ),
-      );
-    }
-  }
-
-  void _showQueueSnack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  void _insertNext(MusicTrack track) {
-    ref.read(queueNotifierProvider.notifier).insertAfterCurrent([track.id!]);
-    _showQueueSnack('Música adicionada após a atual');
-  }
-
-  void _addToEnd(MusicTrack track) {
-    ref.read(queueNotifierProvider.notifier).addToEnd([track.id!]);
-    _showQueueSnack('Música adicionada ao final da fila');
-  }
-
-  Future<void> _recalculateSilence(MusicTrack track) async {
-    await ref
-        .read(indexingNotifierProvider.notifier)
-        .clearTrackEffectiveEnd(track.id!);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Será reanalisada na próxima reprodução.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
-  Future<void> _hideTrack(MusicTrack track) async {
-    await ref.read(indexingNotifierProvider.notifier).hideTracks([track.id!]);
-    setState(() => _query = _query);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Música ocultada.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
-
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final currentTrackId = ref.watch(currentTrackProvider)?.id;
     final allTracks =
         ref.watch(indexingNotifierProvider).valueOrNull?.indexedTracks ??
         const <MusicTrack>[];
@@ -234,7 +176,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         albums.isNotEmpty ||
         playlists.isNotEmpty;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: TextField(
@@ -280,19 +222,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               artists: artists,
               albums: albums,
               playlists: playlists,
-              currentTrackId: ref.watch(currentTrackProvider)?.id,
-              onTrackTap: (t) => _openTrack(t, allTracks),
+              trackTileBuilder: (track) => buildTrackTile(
+                track,
+                isCurrentTrack: track.id == currentTrackId,
+                subtitle: '${track.artist} · ${track.album}',
+                onTap: () => _openTrack(track, allTracks),
+              ),
               onArtistTap: _openArtist,
               onAlbumTap: _openAlbum,
               onPlaylistTap: _openPlaylist,
-              onEditTrack: _editTrack,
-              onRateTrack: _rateTrack,
-              onAddToPlaylist: _addTrackToPlaylist,
-              onInsertNext: _insertNext,
-              onAddToEnd: _addToEnd,
-              onHideTrack: _hideTrack,
-              onRecalculateSilence: _recalculateSilence,
             ),
+      bottomNavigationBar: buildSelectionBar(),
     );
+
+    return wrapSelectionPop(child: scaffold);
   }
 }

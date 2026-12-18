@@ -8,8 +8,8 @@ import 'package:music_wave_player/components/entity_header.dart';
 import 'package:music_wave_player/components/editable_image_frame.dart';
 import 'package:music_wave_player/components/list_play_button.dart';
 import 'package:music_wave_player/components/listening_stats_section.dart';
-import 'package:music_wave_player/components/rating_bottom_sheet.dart';
 import 'package:music_wave_player/data/play_session_database.dart';
+import 'package:music_wave_player/mixins/track_selection_mixin.dart';
 import 'package:music_wave_player/models/music_track.dart';
 import 'package:music_wave_player/providers/current_track_provider.dart';
 import 'package:music_wave_player/providers/custom_images_provider.dart';
@@ -32,7 +32,8 @@ class AlbumDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<AlbumDetailScreen> createState() => _AlbumDetailScreenState();
 }
 
-class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
+class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen>
+    with TrackSelectionMixin<AlbumDetailScreen> {
   late List<MusicTrack> _tracks;
 
   // Estatísticas
@@ -105,20 +106,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
     return '${s}s';
   }
 
-  void _showSnack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
-  Future<void> _hideTrack(MusicTrack track) async {
-    await ref.read(indexingNotifierProvider.notifier).hideTracks([track.id!]);
-    setState(() => _tracks.removeWhere((t) => t.id == track.id));
-    _showSnack('Música ocultada.');
+  @override
+  void onTracksHidden(List<int> ids) {
+    setState(() => _tracks.removeWhere((t) => ids.contains(t.id)));
   }
 
   void _onPeriodSelected(StatsPeriod period) {
@@ -160,17 +150,17 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         .watch(customImagesProvider)
         .pathFor(CustomImageType.album, albumKey);
 
-    return DetailListScaffold(
+    final scaffold = DetailListScaffold(
       title: widget.album,
       actions: [
         CollectionActionsMenu(
           onInsertNext: () {
             ref.read(queueNotifierProvider.notifier).insertAfterCurrent(ids);
-            _showSnack('Músicas adicionadas após a atual');
+            showQueueSnack('Músicas adicionadas após a atual');
           },
           onAddToEnd: () {
             ref.read(queueNotifierProvider.notifier).addToEnd(ids);
-            _showSnack('Músicas adicionadas ao final da fila');
+            showQueueSnack('Músicas adicionadas ao final da fila');
           },
         ),
       ],
@@ -241,103 +231,12 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
         final track = _tracks[index];
         final trackSeconds = _trackSeconds[track.id] ?? 0;
 
-        return ListTile(
-          leading: CoverArtWidget(
-            coverPath: track.coverPath,
-            size: 44,
-            borderRadius: BorderRadius.circular(6),
-          ),
-          title: Text(
-            track.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: track.id == currentTrackId ? colorScheme.primary : null,
-            ),
-          ),
-          subtitle: Text(
-            track.artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (trackSeconds > 0)
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Text(
-                    ListeningStatsSection.formatSeconds(trackSeconds),
-                    style: TextStyle(fontSize: 11, color: colorScheme.primary),
-                  ),
-                ),
-              PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                onSelected: (value) async {
-                  if (value == 'insert_next') {
-                    ref.read(queueNotifierProvider.notifier).insertAfterCurrent(
-                      [track.id!],
-                    );
-                    _showSnack('Música adicionada após a atual');
-                  } else if (value == 'add_end') {
-                    ref.read(queueNotifierProvider.notifier).addToEnd([
-                      track.id!,
-                    ]);
-                    _showSnack('Música adicionada ao final da fila');
-                  } else if (value == 'rate') {
-                    await RatingBottomSheet.show(context, track: track);
-                  } else if (value == 'hide') {
-                    await _hideTrack(track);
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'insert_next',
-                    child: Row(
-                      children: [
-                        Icon(Icons.queue_play_next_outlined),
-                        SizedBox(width: 12),
-                        Text('Tocar a seguir'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'add_end',
-                    child: Row(
-                      children: [
-                        Icon(Icons.add_to_queue_outlined),
-                        SizedBox(width: 12),
-                        Text('Adicionar à fila'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'rate',
-                    child: Row(
-                      children: [
-                        Icon(Icons.star_outline),
-                        SizedBox(width: 12),
-                        Text('Avaliar'),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'hide',
-                    child: Row(
-                      children: [
-                        Icon(Icons.visibility_off_outlined),
-                        SizedBox(width: 12),
-                        Text('Ocultar'),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        return buildTrackTile(
+          track,
+          isCurrentTrack: track.id == currentTrackId,
+          trailingInfo: trackSeconds > 0
+              ? ListeningStatsSection.formatSeconds(trackSeconds)
+              : null,
           onTap: () {
             final allTracks =
                 ref.read(indexingNotifierProvider).valueOrNull?.indexedTracks ??
@@ -353,6 +252,9 @@ class _AlbumDetailScreenState extends ConsumerState<AlbumDetailScreen> {
           },
         );
       },
+      bottomBar: buildSelectionBar(),
     );
+
+    return wrapSelectionPop(child: scaffold);
   }
 }

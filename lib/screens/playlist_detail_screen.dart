@@ -5,10 +5,9 @@ import 'package:music_wave_player/components/custom_image_options_sheet.dart';
 import 'package:music_wave_player/components/detail_list_scaffold.dart';
 import 'package:music_wave_player/components/list_play_button.dart';
 import 'package:music_wave_player/components/playlist_header_card.dart';
-import 'package:music_wave_player/components/playlist_track_tile.dart';
-import 'package:music_wave_player/components/rating_bottom_sheet.dart';
 import 'package:music_wave_player/components/track_selection_bottom_sheet.dart';
 import 'package:music_wave_player/data/playlist_database.dart';
+import 'package:music_wave_player/mixins/track_selection_mixin.dart';
 import 'package:music_wave_player/models/music_track.dart';
 import 'package:music_wave_player/models/playlist.dart';
 import 'package:music_wave_player/providers/current_track_provider.dart';
@@ -29,7 +28,8 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
       _PlaylistDetailScreenState();
 }
 
-class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
+class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen>
+    with TrackSelectionMixin<PlaylistDetailScreen> {
   late Playlist _playlist;
   bool _loading = false;
 
@@ -76,16 +76,18 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     await _reload();
   }
 
-  Future<void> _hideTrack(MusicTrack track) async {
-    await ref.read(indexingNotifierProvider.notifier).hideTracks([track.id!]);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Música ocultada.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  Future<void> _removeSelected() async {
+    final ids = selectedIds.toList();
+    clearSelection();
+    for (final id in ids) {
+      await PlaylistDatabase.instance.removeTrack(_playlist.id!, id);
     }
+    await _reload();
+    showSnack(
+      ids.length == 1
+          ? 'Música removida da playlist.'
+          : '${ids.length} músicas removidas da playlist.',
+    );
   }
 
   Future<void> _rename() async {
@@ -126,16 +128,6 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
     return '${s}s';
   }
 
-  void _showQueueSnack(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 2),
-      ),
-    );
-  }
-
   Future<void> _playPlaylist(List<MusicTrack> allTracks) async {
     final isShuffleActive =
         ref.read(playbackNotifierProvider).valueOrNull?.isShuffleActive ??
@@ -165,7 +157,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         .watch(customImagesProvider)
         .pathFor(CustomImageType.playlist, '${_playlist.id}');
 
-    return DetailListScaffold(
+    final scaffold = DetailListScaffold(
       title: _playlist.name,
       actions: [
         if (_playlist.name != FavoritesService.favoritesName)
@@ -182,11 +174,11 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           },
           onInsertNext: () {
             ref.read(queueNotifierProvider.notifier).insertAfterCurrent(ids);
-            _showQueueSnack('Músicas adicionadas após a atual');
+            showQueueSnack('Músicas adicionadas após a atual');
           },
           onAddToEnd: () {
             ref.read(queueNotifierProvider.notifier).addToEnd(ids);
-            _showQueueSnack('Músicas adicionadas ao final da fila');
+            showQueueSnack('Músicas adicionadas ao final da fila');
           },
         ),
       ],
@@ -226,12 +218,10 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
       ),
       itemBuilder: (context, index) {
         final track = tracks[index];
-        return PlaylistTrackTile(
-          track: track,
+        return buildTrackTile(
+          track,
           isCurrentTrack: track.id == currentTrackId,
-          onRemove: () => _removeTrack(track.id!),
-          onRate: () => RatingBottomSheet.show(context, track: track),
-          onHide: () => _hideTrack(track),
+          onRemoveFromPlaylist: () => _removeTrack(track.id!),
           onTap: () {
             ref
                 .read(playbackNotifierProvider.notifier)
@@ -244,11 +234,16 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
           },
         );
       },
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _addTracks(allTracks),
-        tooltip: 'Adicionar músicas',
-        child: const Icon(Icons.add),
-      ),
+      bottomBar: buildSelectionBar(onRemove: _removeSelected),
+      floatingActionButton: isSelecting
+          ? null
+          : FloatingActionButton(
+              onPressed: () => _addTracks(allTracks),
+              tooltip: 'Adicionar músicas',
+              child: const Icon(Icons.add),
+            ),
     );
+
+    return wrapSelectionPop(child: scaffold);
   }
 }

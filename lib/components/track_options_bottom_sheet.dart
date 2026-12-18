@@ -17,6 +17,7 @@ class TrackOptionsBottomSheet extends StatefulWidget {
   final VoidCallback onAddToEnd;
   final VoidCallback onHide;
   final VoidCallback onRecalculateSilence;
+  final VoidCallback? onRemoveFromPlaylist;
 
   const TrackOptionsBottomSheet._({
     required this.track,
@@ -27,6 +28,7 @@ class TrackOptionsBottomSheet extends StatefulWidget {
     required this.onAddToEnd,
     required this.onHide,
     required this.onRecalculateSilence,
+    this.onRemoveFromPlaylist,
   });
 
   static void show(
@@ -39,6 +41,7 @@ class TrackOptionsBottomSheet extends StatefulWidget {
     required VoidCallback onAddToEnd,
     required VoidCallback onHide,
     required VoidCallback onRecalculateSilence,
+    VoidCallback? onRemoveFromPlaylist,
   }) {
     showModalBottomSheet(
       context: context,
@@ -53,6 +56,7 @@ class TrackOptionsBottomSheet extends StatefulWidget {
         onAddToEnd: onAddToEnd,
         onHide: onHide,
         onRecalculateSilence: onRecalculateSilence,
+        onRemoveFromPlaylist: onRemoveFromPlaylist,
       ),
     );
   }
@@ -141,6 +145,7 @@ class _TrackOptionsBottomSheetState extends State<TrackOptionsBottomSheet> {
         ],
       ),
       bodyBuilder: (context, scrollController) {
+        final onRemove = widget.onRemoveFromPlaylist;
         final items = <_TrackOption>[
           _TrackOption(
             icon: _isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -163,6 +168,12 @@ class _TrackOptionsBottomSheetState extends State<TrackOptionsBottomSheet> {
             label: 'Adicionar à playlist',
             onTap: () => _select(widget.onAddToPlaylist),
           ),
+          if (onRemove != null)
+            _TrackOption(
+              icon: Icons.remove_circle_outline,
+              label: 'Remover da playlist',
+              onTap: () => _select(onRemove),
+            ),
           _TrackOption(
             icon: Icons.edit_outlined,
             label: 'Editar informações',

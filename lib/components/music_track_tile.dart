@@ -29,6 +29,15 @@ class MusicTrackTile extends StatelessWidget {
   final VoidCallback onHide;
   final VoidCallback onRecalculateSilence;
 
+  /// Texto abaixo do título. Padrão: o artista.
+  final String? subtitle;
+
+  /// Texto curto à direita, antes do menu (ex.: tempo ouvido).
+  final String? trailingInfo;
+
+  /// Só informado dentro de playlists; adiciona "Remover da playlist".
+  final VoidCallback? onRemoveFromPlaylist;
+
   const MusicTrackTile({
     super.key,
     required this.track,
@@ -44,6 +53,9 @@ class MusicTrackTile extends StatelessWidget {
     required this.onHide,
     required this.onRecalculateSilence,
     this.isCurrentTrack = false,
+    this.subtitle,
+    this.trailingInfo,
+    this.onRemoveFromPlaylist,
   });
 
   @override
@@ -99,7 +111,7 @@ class MusicTrackTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      track.artist,
+                      subtitle ?? track.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -110,6 +122,11 @@ class MusicTrackTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (!isSelecting && trailingInfo != null)
+                Text(
+                  trailingInfo!,
+                  style: TextStyle(fontSize: 11, color: colorScheme.primary),
+                ),
               if (!isSelecting)
                 IconButton(
                   icon: Icon(
@@ -126,6 +143,7 @@ class MusicTrackTile extends StatelessWidget {
                     onAddToEnd: onAddToEnd,
                     onHide: onHide,
                     onRecalculateSilence: onRecalculateSilence,
+                    onRemoveFromPlaylist: onRemoveFromPlaylist,
                   ),
                 ),
             ],
