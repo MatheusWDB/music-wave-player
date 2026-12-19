@@ -10,6 +10,10 @@ class SelectionActionBar extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onHide;
   final VoidCallback onFavorite;
+
+  /// Todas as selecionadas já são favoritas: o coração fica preenchido e
+  /// o toque remove dos favoritos.
+  final bool isFavorite;
   final VoidCallback onAddToPlaylist;
 
   /// Só informado dentro de playlists; mostra o botão de remover.
@@ -21,6 +25,7 @@ class SelectionActionBar extends StatelessWidget {
     required this.onClear,
     required this.onHide,
     required this.onFavorite,
+    required this.isFavorite,
     required this.onAddToPlaylist,
     this.onRemove,
   });
@@ -97,18 +102,19 @@ class SelectionActionBar extends StatelessWidget {
             ),
           IconButton(
             onPressed: onFavorite,
-            icon: const Icon(Icons.favorite_border),
-            tooltip: 'Favoritar',
+            icon: Icon(isFavorite ? Icons.favorite : Icons.favorite_border),
+            tooltip: isFavorite ? 'Remover dos favoritos' : 'Favoritar',
             color: colorScheme.error,
           ),
           if (compact)
-            IconButton.filled(
+            IconButton(
               onPressed: onAddToPlaylist,
               icon: const Icon(Icons.playlist_add),
               tooltip: 'Adicionar à playlist',
+              color: colorScheme.primary,
             )
           else
-            FilledButton.icon(
+            TextButton.icon(
               onPressed: onAddToPlaylist,
               icon: const Icon(Icons.playlist_add),
               label: const Text('Adicionar'),

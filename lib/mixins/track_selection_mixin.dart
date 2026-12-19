@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_wave_player/components/edit_track_bottom_sheet.dart';
@@ -21,6 +23,9 @@ mixin TrackSelectionMixin<T extends ConsumerStatefulWidget>
     on ConsumerState<T> {
   final Set<int> selectedIds = {};
 
+  /// Todas as músicas selecionadas já estão nos favoritos.
+  bool allSelectedFavorite = false;
+
   bool get isSelecting => selectedIds.isNotEmpty;
 
   /// Chamado depois de ocultar músicas, para telas que mantêm uma lista
@@ -31,9 +36,35 @@ mixin TrackSelectionMixin<T extends ConsumerStatefulWidget>
     setState(() {
       if (!selectedIds.remove(id)) selectedIds.add(id);
     });
+    unawaited(_refreshFavoriteState());
   }
 
-  void clearSelection() => setState(() => selectedIds.clear());
+  void clearSelection() {
+    setState(() {
+      selectedIds.clear();
+      allSelectedFavorite = false;
+    });
+  }
+
+  Future<void> _refreshFavoriteState() async {
+    final ids = selectedIds.toList();
+    var allFavorite = false;
+    if (ids.isNotEmpty) {
+      final playlistId = await FavoritesService.getSavedId();
+      final playlist = playlistId == null
+          ? null
+          : await PlaylistDatabase.instance.readPlaylist(playlistId);
+      final favorites = playlist?.trackIds.toSet() ?? const <int>{};
+      allFavorite = ids.every(favorites.contains);
+    }
+    // Descarta a resposta se a seleção mudou durante a consulta.
+    if (!mounted ||
+        ids.length != selectedIds.length ||
+        !selectedIds.containsAll(ids)) {
+      return;
+    }
+    setState(() => allSelectedFavorite = allFavorite);
+  }
 
   void showSnack(
     String message, {
@@ -83,10 +114,19 @@ mixin TrackSelectionMixin<T extends ConsumerStatefulWidget>
     await addTracksToPlaylist(ids);
   }
 
+  /// Favorita as selecionadas; se todas já são favoritas, remove-as.
   Future<void> favoriteSelected() async {
     final ids = selectedIds.toList();
+    final removing = allSelectedFavorite;
     clearSelection();
     final playlistId = await FavoritesService.ensurePlaylist();
+    if (removing) {
+      for (final id in ids) {
+        await PlaylistDatabase.instance.removeTrack(playlistId, id);
+      }
+      showSnack('${_musicas(ids.length, suffix: 'removida')} dos favoritos.');
+      return;
+    }
     await PlaylistDatabase.instance.addTracks(playlistId, ids);
     showSnack(
       '${_musicas(ids.length, suffix: 'adicionada')} aos favoritos!',
@@ -164,6 +204,7 @@ mixin TrackSelectionMixin<T extends ConsumerStatefulWidget>
     if (!isSelecting) return null;
     return SelectionActionBar(
       selectedCount: selectedIds.length,
+      isFavorite: allSelectedFavorite,
       onClear: clearSelection,
       onHide: hideSelected,
       onFavorite: favoriteSelected,

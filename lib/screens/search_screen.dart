@@ -48,6 +48,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       _query = value.trim().toLowerCase();
       // A seleção só vale pros resultados que o usuário está vendo.
       selectedIds.clear();
+      allSelectedFavorite = false;
     });
   }
 
